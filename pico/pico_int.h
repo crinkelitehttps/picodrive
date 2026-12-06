@@ -768,8 +768,10 @@ void io_ports_unpack(const void *buf, size_t size);
 extern int port_type[3];
 extern int port_lightgun;
 
+extern int PicoJustifier2X, PicoJustifier2Y; // second (pink) Justifier
 #define PicoPortTick() if (port_lightgun && \
-            Pico.m.scanline == PicoIn.mouseInt[1]+PicoIn.guny) PicoPortTrigger()
+            (Pico.m.scanline == PicoIn.mouseInt[1]+PicoIn.guny || \
+             Pico.m.scanline == PicoJustifier2Y)) PicoPortTrigger()
 
 // pico/memory.c
 PICO_INTERNAL void PicoMemSetupPico(void);

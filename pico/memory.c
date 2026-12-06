@@ -480,14 +480,21 @@ static u32 read_pad_menacer(int i, u32 out_bits)
   return value;
 }
 
+// Second (pink) Justifier: its trigger and start arrive as
+// X and Z in the port 2 pad word, and its aim here (y >= 1000 = no light).
+int PicoJustifier2X, PicoJustifier2Y = 1000;
+
 static u32 read_pad_justifier(int i, u32 out_bits)
 {
   u32 pad = ~PicoIn.padInt[i]; // Get inverse of pad MXYZ SACB RLDU
   u32 value = 0x30; // .111 0000, for ID
+  u32 sel = PicoMem.ioports[i+1] & out_bits & 0x70;
 
   // output data: .tgd ...., t = TH, g = gun select, d = disable
-  if (!(PicoMem.ioports[i+1] & out_bits & 0x70)) // blue gun, enabled
+  if (!sel) // blue gun, enabled
     value |= ((pad>>6) & 0x03); // .011 ..SA
+  else if ((sel & 0x60) == 0x20) // pink gun; like Genesis Plus GX, D4 ignored
+    value |= ((pad>>10) & 0x01) | (((pad>>8) & 0x01) << 1); // X = trigger, Z = start
 
   value |= (out_bits & 0x40);
   return value;
@@ -576,17 +583,20 @@ void PicoPortTrigger(void)
   int mx = PicoIn.mouseInt[0] + PicoIn.gunx;
   int my = PicoIn.mouseInt[1] + PicoIn.guny;
 
-  if (unlikely(Pico.m.scanline == my) && port_lightgun &&
-      ((PicoMem.ioports[4]|PicoMem.ioports[5]) & 0x80)) {
-    // there's a rather massive delay from VDP, TV, light sensor, infrared
-    // transmission, to the TH pin; it lasts well into the next line.
-    if (port_type[1] == PICO_INPUT_JUSTIFIER) {
-      // justifier should trigger only if gun enabled?
-      if (!(PicoMem.ioports[2] & 0x30))
-        PicoVideoTriggerTH(mx + 66, my);
-    } else
-      PicoVideoTriggerTH(mx + 136, my);
-  }
+  if (unlikely(!port_lightgun) || !((PicoMem.ioports[4]|PicoMem.ioports[5]) & 0x80))
+    return;
+
+  // there's a rather massive delay from VDP, TV, light sensor, infrared
+  // transmission, to the TH pin; it lasts well into the next line.
+  if (port_type[1] == PICO_INPUT_JUSTIFIER) {
+    // only the gun the game has selected and enabled reaches TH
+    u32 sel = PicoMem.ioports[2] & 0x30;
+    if (sel == 0 && Pico.m.scanline == my)
+      PicoVideoTriggerTH(mx + 66, my);
+    else if ((sel & 0x20) && Pico.m.scanline == PicoJustifier2Y)
+      PicoVideoTriggerTH(PicoJustifier2X + PicoIn.gunx + 66, PicoJustifier2Y);
+  } else if (unlikely(Pico.m.scanline == my))
+    PicoVideoTriggerTH(mx + 136, my);
 }
 
 // pad export for J-Cart
